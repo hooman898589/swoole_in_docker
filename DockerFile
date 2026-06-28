@@ -1,0 +1,44 @@
+FROM php:8.3-cli
+
+# System dependencies
+RUN apt-get update && apt-get install -y \
+    git curl unzip \
+    gcc make autoconf pkg-config \
+    libssl-dev \
+    libzip-dev \
+    libcurl4-openssl-dev \
+    libbrotli-dev \
+    libzstd-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /var/www
+
+
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+RUN docker-php-ext-install pdo pdo_mysql sockets pcntl  posix
+
+
+COPY composer.json composer.lock ./
+COPY . .
+ENV COMPOSER_CURL_OPTS="--http1.1"
+
+RUN composer self-update --2 && \
+    composer clear-cache && \
+    composer install \
+      --no-interaction \
+      --prefer-dist \
+      --no-dev \
+      --optimize-autoloader \
+      --no-progress
+
+
+RUN composer require laravel/octane && php artisan octane:install --server=swoole || true
+
+
+RUN pecl install swoole \
+    && docker-php-ext-enable swoole
+
+EXPOSE 8000
+
+CMD ["php", "artisan", "octane:start", "--server=swoole", "--host=0.0.0.0", "--port=8000"]
